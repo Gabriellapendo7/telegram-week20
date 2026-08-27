@@ -1,10 +1,12 @@
 const { Telegraf } = require("telegraf");
 const { Client } = require("pg");
 const env = require("../config/env");
+const { handleMessage } = require("../handlers/message.handler");
+const { handleCallbackQuery } = require("../handlers/callback.handler");
 
 const bot = new Telegraf(env.TELEGRAM_BOT_TOKEN);
 
-// Database connection (optional)
+// Database connection
 let db = null;
 if (process.env.DATABASE_URL) {
   db = new Client({
@@ -31,18 +33,21 @@ async function saveChat(chat) {
   }
 }
 
-// Command parsing helper
-function parseCommand(text) {
-  if (!text?.startsWith("/")) return null;
-  const [cmd, ...args] = text.slice(1).split(" ");
-  const commandName = cmd.split("@")[0];
-  return { command: commandName, args };
-}
+// Main menu
+const mainMenu = {
+  reply_markup: {
+    inline_keyboard: [
+      [{ text: "Contribute", callback_data: "contribute" }],
+      [{ text: "My balance", callback_data: "balance" }],
+      [{ text: "Group stats", callback_data: "stats" }],
+    ],
+  },
+};
 
 bot.start(async (ctx) => {
   console.log("User started bot:", ctx.from.id);
   await saveChat(ctx.message.chat);
-  await ctx.reply("Welcome! Use /help for commands.");
+  await ctx.reply("Welcome to Chama Bot! What would you like to do?", mainMenu);
 });
 
 bot.help(async (ctx) => {
@@ -70,7 +75,20 @@ bot.command("echo", async (ctx) => {
 bot.on("message", async (ctx) => {
   console.log("Received message:", ctx.message.text, "from", ctx.from.id);
   await saveChat(ctx.message.chat);
-  await ctx.reply(`You said: ${ctx.message.text}`);
+  await handleMessage(bot, ctx.message);
+});
+
+bot.on("callback_query", async (ctx) => {
+  console.log("🔔 CALLBACK QUERY RECEIVED:", ctx.callbackQuery.data, "from", ctx.from.id);
+  try {
+    await handleCallbackQuery(bot, ctx, db);
+    console.log("✓ Callback handled successfully");
+  } catch (err) {
+    console.error("❌ Callback handler error:", err.message);
+    try {
+      await ctx.answerCbQuery("Error processing request");
+    } catch (e) {}
+  }
 });
 
 bot.catch((err) => {
@@ -91,8 +109,8 @@ async function processUpdate(update) {
 
 module.exports = {
   bot,
+  db,
   sendMessage,
   processUpdate,
   saveChat,
-  db,
 };

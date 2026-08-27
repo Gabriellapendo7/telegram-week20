@@ -31,14 +31,32 @@ const server = app.listen(PORT, () => {
 })();
 
 // Graceful shutdown
-process.once("SIGINT", () => {
+process.once("SIGINT", async () => {
   console.log("Shutting down...");
-  telegram.bot.stop("SIGINT");
+  try {
+    if (telegram.bot) {
+      await telegram.bot.stop("SIGINT").catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    if (telegram.db) {
+      await telegram.db.end().catch(() => {});
+    }
+  } catch (e) {}
   server.close();
 });
 
-process.once("SIGTERM", () => {
+process.once("SIGTERM", async () => {
   console.log("Shutting down...");
-  telegram.bot.stop("SIGTERM");
+  try {
+    if (telegram.bot) {
+      await telegram.bot.stop("SIGTERM").catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    if (telegram.db) {
+      await telegram.db.end().catch(() => {});
+    }
+  } catch (e) {}
   server.close();
 });
